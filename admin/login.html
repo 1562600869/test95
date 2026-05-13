@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理员登录 - 博客后台</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="login-container">
+            <h2>管理员登录</h2>
+            <form onsubmit="login(event)">
+                <div class="form-group">
+                    <label>用户名</label>
+                    <input type="text" name="username" required>
+                </div>
+                <div class="form-group">
+                    <label>密码</label>
+                    <input type="password" name="password" required>
+                </div>
+                <button type="submit" style="width: 100%;">登录</button>
+            </form>
+            <p style="margin-top: 1rem; text-align: center; color: #666;">
+                <a href="/" style="color: #667eea;">返回首页</a>
+            </p>
+        </div>
+    </div>
+
+    <script>
+        function login(e) {
+            e.preventDefault();
+            const form = e.target;
+            const data = new FormData(form);
+
+            fetch('/api/auth/login', {
+                method: 'POST',
+                body: new URLSearchParams(data)
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    window.location.href = '/admin';
+                } else {
+                    alert('用户名或密码错误');
+                }
+            });
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的博客</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <h1>我的博客</h1>
+            <nav>
+                <a href="/">首页</a>
+                <a href="/search">搜索</a>
+                <a href="/feed.xml">RSS</a>
+                <a href="/admin">管理</a>
+            </nav>
+            <div class="search-box">
+                <input type="text" id="searchInput" placeholder="搜索文章...">
+                <button onclick="search()">搜索</button>
+            </div>
+        </div>
+    </header>
+
+    <div class="container">
+        <div class="main-content">
+            <main id="articlesList">
+            </main>
+
+            <aside>
+                <div class="sidebar">
+                    <h3>标签云</h3>
+                    <div class="tag-cloud" id="tagCloud">
+                    </div>
+                </div>
+            </aside>
+        </div>
+
+        <div id="pagination" class="pagination">
+        </div>
+    </div>
+
+    <div id="articleModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; overflow-y: auto;">
+        <div style="max-width: 800px; margin: 2rem auto; background: white; padding: 2rem; border-radius: 8px;">
+            <button onclick="closeArticle()" style="float: right; background: none; color: #333; padding: 0.5rem;">✕</button>
+            <div id="articleContent"></div>
+            <div id="commentsSection"></div>
+        </div>
+    </div>
+
+    <script src="/static/js/markdown.js"></script>
+    <script>
+        let currentPage = 1;
+        let currentTag = null;
+
+        function search() {
+            const q = document.getElementById('searchInput').value;
+            if (q) {
+                window.location.href = '/search?q=' + encodeURIComponent(q);
+            }
+        }
+
+        document.getElementById('searchInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                search();
+            }
+        });
+
+        function loadArticles(page) {
+            currentPage = page;
+            let url = '/api/articles?page=' + page;
+            if (currentTag) {
+                url += '&tag=' + encodeURIComponent(currentTag);
+            }
+
+            fetch(url)
+                .then(res => res.json())
+                .then(data => {
+                    renderArticles(data.articles);
+                    renderPagination(data.page, data.pages);
+                });
+        }
+
+        function renderArticles(articles) {
+            const container = document.getElementById('articlesList');
+            if (articles.length === 0) {
+                container.innerHTML = '<p>暂无文章</p>';
+                return;
+            }
+
+            container.innerHTML = articles.map(article => `
+                <div class="article">
+                    <h2><a href="#" onclick="showArticle(${article.id}); return false;">${article.title}</a></h2>
+                    <div class="article-meta">${article.created_at}</div>
+                    <div class="tags">
+                        ${article.tags.split(',').map(tag => `<a href="#" onclick="filterByTag('${tag.trim()}'); return false;" class="tag">${tag.trim()}</a>`).join('')}
+                    </div>
+                    <p>${article.content.substring(0, 150)}...</p>
+                    <a href="#" onclick="showArticle(${article.id}); return false;">阅读更多 →</a>
+                </div>
+            `).join('');
+        }
+
+        function renderPagination(page, pages) {
+            const container = document.getElementById('pagination');
+            let html = '';
+
+            if (page > 1) {
+                html += `<a href="#" onclick="loadArticles(${page - 1}); return false;">上一页</a>`;
+            }
+
+            for (let i = 1; i <= pages; i++) {
+                if (i === page) {
+                    html += `<span class="current">${i}</span>`;
+                } else {
+                    html += `<a href="#" onclick="loadArticles(${i}); return false;">${i}</a>`;
+                }
+            }
+
+            if (page < pages) {
+                html += `<a href="#" onclick="loadArticles(${page + 1}); return false;">下一页</a>`;
+            }
+
+            container.innerHTML = html;
+        }
+
+        function loadTags() {
+            fetch('/api/tags')
+                .then(res => res.json())
+                .then(data => {
+                    const container = document.getElementById('tagCloud');
+                    const tags = Object.entries(data.tags);
+                    if (tags.length === 0) {
+                        container.innerHTML = '<p>暂无标签</p>';
+                        return;
+                    }
+                    container.innerHTML = tags.map(([tag, count]) => 
+                        `<a href="#" onclick="filterByTag('${tag}'); return false;" class="tag">${tag} (${count})</a>`
+                    ).join('');
+                });
+        }
+
+        function filterByTag(tag) {
+            currentTag = tag;
+            currentPage = 1;
+            loadArticles(1);
+        }
+
+        function showArticle(id) {
+            fetch('/api/article/' + id)
+                .then(res => res.json())
+                .then(data => {
+                    const article = data.article;
+                    const content = `
+                        <h1>${article.title}</h1>
+                        <div class="article-meta">${article.created_at}</div>
+                        <div class="tags">
+                            ${article.tags.split(',').map(tag => `<span class="tag">${tag.trim()}</span>`).join('')}
+                        </div>
+                        <div class="article-content">${renderMarkdown(article.content)}</div>
+                    `;
+
+                    document.getElementById('articleContent').innerHTML = content;
+                    renderComments(data.comments, id);
+                    document.getElementById('articleModal').style.display = 'block';
+                    document.body.style.overflow = 'hidden';
+                });
+        }
+
+        function closeArticle() {
+            document.getElementById('articleModal').style.display = 'none';
+            document.body.style.overflow = 'auto';
+        }
+
+        function renderComments(comments, articleId) {
+            const container = document.getElementById('commentsSection');
+            let html = '<div class="comments"><h3>评论 (' + comments.length + ')</h3>';
+
+            if (comments.length > 0) {
+                html += comments.map(comment => `
+                    <div class="comment">
+                        <div class="comment-author">${comment.nickname}</div>
+                        <div class="comment-date">${comment.created_at}</div>
+                        <p>${comment.content}</p>
+                    </div>
+                `).join('');
+            } else {
+                html += '<p>暂无评论</p>';
+            }
+
+            html += `
+                <div class="comment-form">
+                    <h4>发表评论</h4>
+                    <form onsubmit="submitComment(event, ${articleId})">
+                        <div class="form-group">
+                            <label>昵称</label>
+                            <input type="text" name="nickname" required>
+                        </div>
+                        <div class="form-group">
+                            <label>评论内容</label>
+                            <textarea name="content" required></textarea>
+                        </div>
+                        <button type="submit">提交评论</button>
+                        <p style="margin-top: 1rem; font-size: 0.9rem; color: #666;">评论需要审核后显示</p>
+                    </form>
+                </div>
+            </div>`;
+
+            container.innerHTML = html;
+        }
+
+        function submitComment(e, articleId) {
+            e.preventDefault();
+            const form = e.target;
+            const data = new FormData(form);
+            data.append('article_id', articleId);
+
+            fetch('/api/comment', {
+                method: 'POST',
+                body: new URLSearchParams(data)
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    alert('评论提交成功，等待管理员审核');
+                    form.reset();
+                } else {
+                    alert('提交失败');
+                }
+            });
+        }
+
+        loadArticles(1);
+        loadTags();
+    </script>
+</body>
+</html>

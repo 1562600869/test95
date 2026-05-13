@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>搜索 - 我的博客</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <h1>我的博客</h1>
+            <nav>
+                <a href="/">首页</a>
+                <a href="/search">搜索</a>
+                <a href="/feed.xml">RSS</a>
+                <a href="/admin">管理</a>
+            </nav>
+        </div>
+    </header>
+
+    <div class="container">
+        <h2>搜索文章</h2>
+        <div class="search-box" style="margin: 2rem 0;">
+            <input type="text" id="searchInput" placeholder="输入关键词搜索...">
+            <button onclick="doSearch()">搜索</button>
+        </div>
+
+        <div id="results">
+            <p>请输入关键词进行搜索</p>
+        </div>
+    </div>
+
+    <script src="/static/js/markdown.js"></script>
+    <script>
+        function getQueryParam(name) {
+            const urlParams = new URLSearchParams(window.location.search);
+            return urlParams.get(name);
+        }
+
+        function doSearch() {
+            const q = document.getElementById('searchInput').value;
+            if (!q) return;
+
+            fetch('/api/search?q=' + encodeURIComponent(q))
+                .then(res => res.json())
+                .then(data => {
+                    const container = document.getElementById('results');
+                    if (data.articles.length === 0) {
+                        container.innerHTML = '<p>未找到相关文章</p>';
+                        return;
+                    }
+
+                    container.innerHTML = `<p>找到 ${data.articles.length} 篇相关文章</p>` + 
+                        data.articles.map(article => `
+                            <div class="article" style="margin-top: 1rem;">
+                                <h2><a href="#" onclick="showArticle(${article.id}); return false;">${article.title}</a></h2>
+                                <div class="article-meta">${article.created_at}</div>
+                                <div class="tags">
+                                    ${article.tags.split(',').map(tag => `<span class="tag">${tag.trim()}</span>`).join('')}
+                                </div>
+                                <p>${article.content.substring(0, 150)}...</p>
+                                <a href="#" onclick="showArticle(${article.id}); return false;">阅读更多 →</a>
+                            </div>
+                        `).join('');
+                });
+        }
+
+        function showArticle(id) {
+            fetch('/api/article/' + id)
+                .then(res => res.json())
+                .then(data => {
+                    const article = data.article;
+                    const container = document.getElementById('results');
+                    container.innerHTML = `
+                        <div class="article">
+                            <button onclick="doSearch()" style="float: right; background: none; color: #667eea; padding: 0;">← 返回搜索</button>
+                            <h1>${article.title}</h1>
+                            <div class="article-meta">${article.created_at}</div>
+                            <div class="tags">
+                                ${article.tags.split(',').map(tag => `<span class="tag">${tag.trim()}</span>`).join('')}
+                            </div>
+                            <div class="article-content">${renderMarkdown(article.content)}</div>
+                        </div>
+                    `;
+                });
+        }
+
+        document.getElementById('searchInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                doSearch();
+            }
+        });
+
+        const initialQuery = getQueryParam('q');
+        if (initialQuery) {
+            document.getElementById('searchInput').value = initialQuery;
+            doSearch();
+        }
+    </script>
+</body>
+</html>
